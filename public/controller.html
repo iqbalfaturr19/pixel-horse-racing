@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Horse Controller</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      background: #14171f;
+      color: #fff;
+      font-family: monospace;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 12px;
+      gap: 10px;
+    }
+    .hidden { display: none !important; }
+    .card {
+      background: #1f2430;
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+    label { font-size: 13px; color: #cbd5e1; }
+    input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #11151d;
+      color: #fff;
+      font-family: monospace;
+      font-size: 15px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .horse-picker {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .horse-pick-btn {
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: 2px solid #334155;
+      background: #1b212e;
+      color: #fff;
+      font-family: monospace;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: background-color 0.12s ease, transform 0.1s ease;
+    }
+    .horse-pick-btn.selected {
+      background: #080a0f;
+      border-color: #ffd166;
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.75), 0 0 0 2px rgba(255, 209, 102, 0.35);
+    }
+    .horse-pick-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+      background: #141821;
+    }
+    .mini-horse {
+      width: 34px;
+      height: 22px;
+      image-rendering: pixelated;
+      display: block;
+    }
+    .slot-meta {
+      font-size: 10px;
+      color: #94a3b8;
+      line-height: 1.2;
+    }
+    .horse-pick-btn.selected .slot-meta {
+      color: #ffd166;
+    }
+    .btn-join {
+      padding: 11px;
+      border-radius: 8px;
+      border: none;
+      background: #06d6a0;
+      color: #111827;
+      font-family: monospace;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .err { color: #ff595e; font-size: 12px; min-height: 14px; }
+
+    /* Sembunyikan panel stamina & info atas saat kontrol balapan */
+    .top-panel,
+    .stamina-wrap,
+    .bar-bg,
+    .bar-fill,
+    #topPanel,
+    #staminaWrap,
+    #staminaFill,
+    #staminaText,
+    #rankBadge,
+    #statusNote {
+      display: none !important;
+    }
+
+    .pad-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: calc(100dvh - 20px);
+    }
+    .pad {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 12px;
+      min-height: 0;
+    }
+    .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+    .ctrl-btn {
+      flex: 1;
+      min-height: 64px;
+      border: none;
+      border-radius: 12px;
+      font-family: monospace;
+      font-size: 20px;
+      font-weight: bold;
+      color: #fff;
+      background: #2b3242;
+      touch-action: manipulation;
+    }
+    .ctrl-btn:active:not(:disabled) { transform: scale(0.97); filter: brightness(1.1); }
+    .ctrl-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-jump { background: #ff9f1c; color: #14171f; flex: 0.8; }
+    .btn-sprint { background: #06d6a0; color: #14171f; font-size: 23px; }
+  </style>
+</head>
+<body>
+  <div id="joinScreen" class="card">
+    <h2 style="margin:0;color:#ffd166;font-size:18px;">ISI NAMA &amp; PILIH KUDA</h2>
+    <label for="nameInput">Nama Kamu</label>
+    <input id="nameInput" type="text" maxlength="14" autocomplete="off" enterkeyhint="done" />
+
+    <label>Pilih Kuda (#1 - #8)</label>
+    <div id="horsePicker" class="horse-picker"></div>
+
+    <div id="joinErr" class="err"></div>
+    <button id="joinBtn" class="btn-join">MASUK BALAPAN</button>
+  </div>
+
+  <div id="padScreen" class="pad-screen hidden">
+    <div class="pad">
+      <div class="col">
+        <button id="btnUp" class="ctrl-btn">▲ UP</button>
+        <button id="btnDown" class="ctrl-btn">▼ DOWN</button>
+      </div>
+      <div class="col">
+        <button id="btnJump" class="ctrl-btn btn-jump">JUMP (-14)</button>
+        <button id="btnSprint" class="ctrl-btn btn-sprint">HOLD SPRINT</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const COLORS = ["#ff4d4d", "#4da6ff", "#ffd166", "#06d6a0", "#c77dff", "#ff9f1c", "#4ecdc4", "#f78fb3"];
+
+    const joinScreen = document.getElementById("joinScreen");
+    const padScreen = document.getElementById("padScreen");
+    const nameInput = document.getElementById("nameInput");
+    const horsePicker = document.getElementById("horsePicker");
+    const joinErr = document.getElementById("joinErr");
+    const joinBtn = document.getElementById("joinBtn");
+
+    const btnUp = document.getElementById("btnUp");
+    const btnDown = document.getElementById("btnDown");
+    const btnJump = document.getElementById("btnJump");
+    const btnSprint = document.getElementById("btnSprint");
+
+    let selectedSlot = 1;
+    let latestSlots = Array.from({ length: 8 }, (_, i) => ({
+      slot: i + 1,
+      occupied: false,
+      name: null
+    }));
+    let joined = false;
+
+    function createMiniHorseCanvas(color, dimmed = false) {
+      const c = document.createElement("canvas");
+      c.width = 34;
+      c.height = 22;
+      c.className = "mini-horse";
+      const g = c.getContext("2d");
+      g.imageSmoothingEnabled = false;
+
+      if (dimmed) g.globalAlpha = 0.45;
+
+      g.fillStyle = "#2b1d14";
+      g.fillRect(2, 9, 4, 7);
+
+      g.fillStyle = "#3b2618";
+      g.fillRect(8, 16, 3, 5);
+      g.fillRect(21, 16, 3, 5);
+      g.fillStyle = "#563824";
+      g.fillRect(12, 16, 3, 5);
+      g.fillRect(17, 16, 3, 5);
+
+      g.fillStyle = color;
+      g.fillRect(6, 7, 19, 10);
+      g.fillStyle = "#ffffff";
+      g.fillRect(14, 7, 4, 10);
+
+      g.fillStyle = color;
+      g.fillRect(22, 2, 8, 8);
+
+      return c;
+    }
+
+    function renderPicker(slots = latestSlots) {
+      if (!Array.isArray(slots) || slots.length === 0) return;
+      latestSlots = slots;
+      horsePicker.innerHTML = "";
+
+      const selectedObj = latestSlots.find((s) => s.slot === selectedSlot);
+      if (!selectedObj || selectedObj.occupied) {
+        const firstFree = latestSlots.find((s) => !s.occupied);
+        selectedSlot = firstFree ? firstFree.slot : null;
+      }
+
+      latestSlots.forEach(({ slot, occupied, name }) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isSelected = selectedSlot === slot && !occupied;
+        btn.className = `horse-pick-btn ${isSelected ? "selected" : ""}`;
+        btn.style.borderColor = occupied ? "#334155" : isSelected ? "#ffd166" : COLORS[slot - 1];
+        btn.disabled = Boolean(occupied);
+
+        const titleSpan = document.createElement("span");
+        titleSpan.textContent = `#${slot}`;
+
+        const horseSprite = createMiniHorseCanvas(COLORS[slot - 1], Boolean(occupied));
+
+        const metaSpan = document.createElement("span");
+        metaSpan.className = "slot-meta";
+        metaSpan.textContent = occupied ? (name || "TAKEN") : isSelected ? "SELECTED" : "FREE";
+
+        btn.appendChild(titleSpan);
+        btn.appendChild(horseSprite);
+        btn.appendChild(metaSpan);
+
+        btn.addEventListener("click", () => {
+          if (occupied) return;
+          selectedSlot = slot;
+          joinErr.textContent = "";
+          renderPicker(latestSlots);
+        });
+        horsePicker.appendChild(btn);
+      });
+    }
+
+    renderPicker(latestSlots);
+
+    socket.on("connect", () => {
+      socket.emit("request_slots");
+    });
+
+    socket.on("slots_update", (slots) => {
+      if (!joined) renderPicker(slots);
+    });
+
+    nameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        nameInput.blur();
+      }
+    });
+
+    joinBtn.addEventListener("click", () => {
+      if (!selectedSlot) {
+        joinErr.textContent = "Semua kuda (#1-#8) sedang penuh!";
+        return;
+      }
+      nameInput.blur();
+      socket.emit("join_controller", { name: nameInput.value, slot: selectedSlot }, (res) => {
+        if (!res?.ok) {
+          joinErr.textContent = res?.message || "Gagal masuk";
+          return;
+        }
+        joined = true;
+        joinErr.textContent = "";
+        joinScreen.classList.add("hidden");
+        padScreen.classList.remove("hidden");
+      });
+    });
+
+    socket.on("hud_update", (hud) => {
+      const isWinded = hud.status === "WINDED";
+      const isExhausted = hud.status === "EXHAUSTED" || isWinded;
+      const isOut = hud.status === "ELIMINATED";
+      const isFinish = hud.status === "FINISHED";
+
+      btnSprint.disabled = isExhausted || isOut || isFinish;
+      btnJump.disabled = isExhausted || isOut || isFinish;
+      btnUp.disabled = isOut || isFinish;
+      btnDown.disabled = isOut || isFinish;
+
+      if (isExhausted) {
+        send("SPRINT", false);
+      }
+    });
+
+    function send(type, value) {
+      socket.emit("control_input", { type, value });
+    }
+
+    btnUp.addEventListener("pointerdown", (e) => { e.preventDefault(); if (!btnUp.disabled) send("LANE", -1); });
+    btnDown.addEventListener("pointerdown", (e) => { e.preventDefault(); if (!btnDown.disabled) send("LANE", 1); });
+    btnJump.addEventListener("pointerdown", (e) => { e.preventDefault(); if (!btnJump.disabled) send("JUMP", true); });
+    btnSprint.addEventListener("pointerdown", (e) => { e.preventDefault(); if (!btnSprint.disabled) send("SPRINT", true); });
+    const releaseSprint = (e) => { e.preventDefault(); send("SPRINT", false); };
+    btnSprint.addEventListener("pointerup", releaseSprint);
+    btnSprint.addEventListener("pointercancel", releaseSprint);
+    btnSprint.addEventListener("pointerleave", releaseSprint);
+  </script>
+</body>
+</html>

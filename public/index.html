@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Pixel Horse Racing</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="outer-topbar">
+      <div class="brand-title">PIXEL HORSE RACING</div>
+      <div class="outer-status" id="outerPlayerCount">0 / 8 HP TERHUBUNG</div>
+    </header>
+
+    <div class="stage-row">
+      <aside class="side-card" id="sidePlayersCard">
+        <div class="side-label">PEMAIN AKTIF</div>
+        <div class="side-value" id="sideActiveList">Semua slot AI</div>
+      </aside>
+
+      <div class="stage">
+        <canvas id="game" width="960" height="480"></canvas>
+
+        <div id="lobbyOverlay" class="lobby-overlay">
+          <div id="lobbyQrFallback" class="lobby-qr-fallback"></div>
+
+          <div id="slotGrid" class="slot-grid"></div>
+
+          <div class="lobby-actions">
+            <button id="startBtn" class="btn-start">START RACE (ENTER)</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="side-stack">
+        <div class="side-card" id="sideBestCard">
+          <div class="side-label">REKOR TERCEPAT</div>
+          <div class="side-value" id="sideBestTime">--:--.-</div>
+        </div>
+
+        <div class="side-card side-qr-card" id="sideQrCard">
+          <div class="side-label">SCAN CONTROLLER</div>
+          <div id="qrBox" class="qr-box"></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="outer-footer">
+      <div class="legend-bar">
+        <span class="legend-item"><i class="dot dot-carrot"></i> Wortel: +Stamina</span>
+        <span class="legend-item"><i class="dot dot-obs"></i> Pagar &amp; Lumpur: Lompat / Hindari</span>
+      </div>
+      <div class="info">
+        <b>R:</b> Restart &nbsp;|&nbsp;
+        <button id="toLobbyBtn" class="btn-mini">LOBBY</button>
+        <button id="bgmBtn" class="btn-mini" type="button">BGM: ON</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="game.js" defer></script>
+</body>
+</html>
