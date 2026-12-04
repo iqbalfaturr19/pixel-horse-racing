@@ -2,63 +2,89 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pixel Horse Racing</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="page-shell">
-    <header class="outer-topbar">
-      <div class="brand-title">PIXEL HORSE RACING</div>
-      <div class="outer-status" id="outerPlayerCount">0 / 8 HP TERHUBUNG</div>
-    </header>
-
-    <div class="stage-row">
-      <aside class="side-card" id="sidePlayersCard">
+  <main class="arena-layout">
+    <!-- Panel Kiri -->
+    <aside class="side-stack">
+      <div class="side-card">
         <div class="side-label">PEMAIN AKTIF</div>
         <div class="side-value" id="sideActiveList">Semua slot AI</div>
-      </aside>
+      </div>
+    </aside>
 
-      <div class="stage">
-        <canvas id="game" width="960" height="480"></canvas>
+    <!-- Bingkai Arcade Tengah -->
+    <section class="arcade-console">
+      <header class="console-topbar">
+        <div class="game-title">PIXEL HORSE RACING</div>
+        <div class="hp-badge" id="connectedBadge">0 / 8 HP TERHUBUNG</div>
+      </header>
 
+      <div class="canvas-stage">
+        <canvas id="game" width="960" height="500"></canvas>
+
+        <!-- Overlay Lobby -->
         <div id="lobbyOverlay" class="lobby-overlay">
-          <div id="lobbyQrFallback" class="lobby-qr-fallback"></div>
-
-          <div id="slotGrid" class="slot-grid"></div>
-
-          <div class="lobby-actions">
-            <button id="startBtn" class="btn-start">START RACE (ENTER)</button>
+          <div id="lobbyQrFallback" class="lobby-qr-fallback">
+            <div class="qr-box"></div>
           </div>
+
+          <div id="lobbySlots" class="lobby-grid"></div>
+
+          <button id="btnStart" class="start-btn" type="button">
+            START RACE (ENTER)
+          </button>
         </div>
       </div>
 
-      <aside class="side-stack">
-        <div class="side-card" id="sideBestCard">
-          <div class="side-label">REKOR TERCEPAT</div>
-          <div class="side-value" id="sideBestTime">--:--.-</div>
+      <footer class="console-bottombar">
+        <div class="legend-items">
+          <span><i class="dot-carrot"></i> Wortel: +Stamina</span>
+          <span><i class="dot-hazard"></i> Pagar &amp; Lumpur: Lompat / Hindari</span>
         </div>
-
-        <div class="side-card side-qr-card" id="sideQrCard">
-          <div class="side-label">SCAN CONTROLLER</div>
-          <div id="qrBox" class="qr-box"></div>
+        <div class="console-actions">
+          <span><b>R:</b> Restart</span>
+          <span class="sep">|</span>
+          <button id="btnLobby" class="mini-btn" type="button">LOBBY</button>
+          <button id="btnBgm" class="mini-btn" type="button">BGM: ON</button>
         </div>
-      </aside>
-    </div>
+      </footer>
+    </section>
 
-    <footer class="outer-footer">
-      <div class="legend-bar">
-        <span class="legend-item"><i class="dot dot-carrot"></i> Wortel: +Stamina</span>
-        <span class="legend-item"><i class="dot dot-obs"></i> Pagar &amp; Lumpur: Lompat / Hindari</span>
+    <!-- Panel Kanan -->
+    <aside class="side-stack">
+      <div class="side-card">
+        <div class="side-label">REKOR TERCEPAT</div>
+        <div class="side-value" id="sideBestTime">--:--.-</div>
       </div>
-      <div class="info">
-        <b>R:</b> Restart &nbsp;|&nbsp;
-        <button id="toLobbyBtn" class="btn-mini">LOBBY</button>
-        <button id="bgmBtn" class="btn-mini" type="button">BGM: ON</button>
-      </div>
-    </footer>
-  </div>
 
+      <div class="side-card side-qr-card">
+        <div class="side-label">SCAN CONTROLLER</div>
+        <div id="qrBox" class="qr-box"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    (function () {
+      const origGetById = document.getElementById.bind(document);
+      document.getElementById = function (id) {
+        const el = origGetById(id);
+        if (el) return el;
+        if (/start/i.test(id)) return origGetById("btnStart");
+        if (/lobby/i.test(id)) return origGetById("btnLobby");
+        if (/bgm|sound|audio|mute/i.test(id)) return origGetById("btnBgm");
+        if (/slot|grid|horse/i.test(id)) return origGetById("lobbySlots");
+        if (/best|record|rekor/i.test(id)) return origGetById("sideBestTime");
+        if (/qr/i.test(id)) return origGetById("qrBox");
+        return null;
+      };
+    })();
+  </script>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="game.js" defer></script>
+  <script src="game.js"></script>
 </body>
 </html>

@@ -1100,27 +1100,120 @@ function drawStadiumScenery(now) {
   const groundStripY = trackBottom + 8;
   const groundStripH = canvas.height - groundStripY;
   if (groundStripH > 0) {
-    ctx.fillStyle = "#264e2c";
+    const floorY = canvas.height - 5;
+
+    // Dasar rumput hutan + tepi atas & tanah bawah
+    ctx.fillStyle = "#1f4226";
     ctx.fillRect(0, groundStripY, canvas.width, groundStripH);
+    ctx.fillStyle = "#2b5933";
+    ctx.fillRect(0, groundStripY, canvas.width, 3);
+    ctx.fillStyle = "#152e1a";
+    ctx.fillRect(0, floorY, canvas.width, 5);
 
-    const propSpacing = 96;
-    const propOffset = -(scrollMid % propSpacing);
+    // 1. Layer belakang: siluet pepohonan jauh (statis)
+    const backSpacing = 64;
+    for (let bx = 8, bIdx = 0; bx < canvas.width; bx += backSpacing, bIdx++) {
+      const bHash = Math.abs(bIdx * 29 + 7);
+      const x = bx + (bHash % 14);
 
-    for (let gx = propOffset - propSpacing; gx < canvas.width + propSpacing; gx += propSpacing) {
-      const idx = Math.floor((gx + scrollMid) / propSpacing);
-      const x = Math.round(gx + 24);
-      const y = groundStripY + 12;
+      ctx.fillStyle = bIdx % 2 === 0 ? "#18361f" : "#1b3d23";
+      if (bHash % 3 === 0) {
+        // Siluet cemara jauh
+        ctx.fillRect(x + 4, floorY - 26, 12, 26);
+        ctx.fillRect(x + 6, floorY - 32, 8, 8);
+        ctx.fillRect(x + 8, floorY - 36, 4, 5);
+      } else {
+        // Siluet semak/pohon bulat jauh
+        ctx.fillRect(x, floorY - 20, 22, 20);
+        ctx.fillRect(x + 4, floorY - 25, 14, 7);
+      }
+    }
 
-      ctx.fillStyle = "#4a2e1b";
-      ctx.fillRect(x + 4, y + 10, 4, 10);
+    // 2. Layer depan: variasi aset hutan & pinggir lintasan (statis)
+    const propSpacing = 68;
+    for (let gx = 10, idx = 0; gx < canvas.width; gx += propSpacing, idx++) {
+      const hash = Math.abs(idx * 37 + 13);
+      const variant = hash % 6;
+      const jitterX = (hash % 12) - 4;
+      const x = gx + jitterX;
 
-      ctx.fillStyle = idx % 2 === 0 ? "#2d6a4f" : "#40916c";
-      ctx.fillRect(x, y + 2, 12, 9);
-      ctx.fillStyle = "#52b788";
-      ctx.fillRect(x + 2, y, 8, 5);
+      // Rumput kecil di sela-sela aset
+      ctx.fillStyle = "#40916c";
+      ctx.fillRect(x + 34, floorY - 4, 2, 4);
+      ctx.fillRect(x + 37, floorY - 6, 2, 6);
 
-      ctx.fillStyle = "#2d6a4f";
-      ctx.fillRect(x + 28, y + 12, 14, 7);
+      if (variant === 0 || variant === 4) {
+        // Pohon Cemara (Pine)
+        ctx.fillStyle = "#4a2e1b";
+        ctx.fillRect(x + 7, floorY - 8, 4, 8);
+
+        ctx.fillStyle = "#2d6a4f";
+        ctx.fillRect(x + 1, floorY - 15, 16, 7);
+        ctx.fillStyle = "#40916c";
+        ctx.fillRect(x + 3, floorY - 22, 12, 8);
+        ctx.fillStyle = "#52b788";
+        ctx.fillRect(x + 5, floorY - 29, 8, 8);
+        ctx.fillRect(x + 7, floorY - 33, 4, 5);
+      } else if (variant === 1) {
+        // Pohon Rindang (Oak)
+        ctx.fillStyle = "#4a2e1b";
+        ctx.fillRect(x + 8, floorY - 11, 5, 11);
+
+        ctx.fillStyle = "#1b4332";
+        ctx.fillRect(x + 1, floorY - 22, 19, 12);
+        ctx.fillStyle = "#2d6a4f";
+        ctx.fillRect(x + 2, floorY - 26, 17, 13);
+        ctx.fillStyle = "#52b788";
+        ctx.fillRect(x + 5, floorY - 29, 11, 6);
+      } else if (variant === 2) {
+        // Semak Berry & Bunga Liar
+        ctx.fillStyle = "#2d6a4f";
+        ctx.fillRect(x + 2, floorY - 11, 18, 11);
+        ctx.fillStyle = "#40916c";
+        ctx.fillRect(x + 4, floorY - 14, 14, 6);
+
+        const berryColor = idx % 2 === 0 ? "#ff595e" : "#ffd166";
+        ctx.fillStyle = berryColor;
+        ctx.fillRect(x + 5, floorY - 10, 2, 2);
+        ctx.fillRect(x + 10, floorY - 12, 2, 2);
+        ctx.fillRect(x + 15, floorY - 9, 2, 2);
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(x + 8, floorY - 7, 2, 2);
+      } else if (variant === 3) {
+        // Batu Berlumut + Jamur Merah
+        ctx.fillStyle = "#475569";
+        ctx.fillRect(x + 2, floorY - 10, 14, 10);
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillRect(x + 3, floorY - 9, 9, 3);
+        ctx.fillStyle = "#52b788";
+        ctx.fillRect(x + 4, floorY - 11, 7, 2);
+
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(x + 15, floorY - 6, 7, 6);
+
+        // Jamur kecil
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(x + 26, floorY - 4, 2, 4);
+        ctx.fillStyle = "#ff595e";
+        ctx.fillRect(x + 24, floorY - 7, 6, 3);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x + 26, floorY - 6, 1, 1);
+      } else {
+        // Tumpukan Jerami (Hay Bale) + Patok Kayu
+        ctx.fillStyle = "#b07d3b";
+        ctx.fillRect(x + 2, floorY - 11, 16, 11);
+        ctx.fillStyle = "#e9c46a";
+        ctx.fillRect(x + 3, floorY - 10, 14, 9);
+        ctx.fillStyle = "#7f4f24";
+        ctx.fillRect(x + 6, floorY - 10, 2, 9);
+        ctx.fillRect(x + 12, floorY - 10, 2, 9);
+
+        // Patok kayu kecil
+        ctx.fillStyle = "#5c3a21";
+        ctx.fillRect(x + 23, floorY - 13, 3, 13);
+        ctx.fillStyle = "#ffd166";
+        ctx.fillRect(x + 23, floorY - 11, 3, 2);
+      }
     }
   }
 }
