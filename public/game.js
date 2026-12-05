@@ -29,6 +29,299 @@ const qrBox = document.getElementById("qrBox");
 let currentControllerUrl = "";
 let currentQrDataUrl = "";
 
+// =========================================================
+// CATCHY PIXEL DERBY - LOBBY BGM (64-Step / 4-Bar Loop)
+// =========================================================
+const LOBBY_STEP_MS = 110; // ~136 BPM (bouncy & ceria)
+
+// MIDI note -> Hz
+function midiToFreq(midi) {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+// 64-step melodi utama (0 = rest) - Nuansa Derby Paddock 8-bit
+const LOBBY_LEAD = [
+  // Bar 1 (C Major - Hook utama)
+  79, 0, 79, 76,  79, 0, 81, 79,  76, 0, 72, 74,  76, 0, 74, 72,
+  // Bar 2 (G Major - Jawaban melodi)
+  74, 0, 74, 71,  74, 0, 76, 74,  71, 0, 67, 69,  71, 0, 72, 74,
+  // Bar 3 (F -> C - Lift semangat)
+  81, 0, 81, 77,  81, 0, 84, 81,  79, 0, 76, 79,  76, 0, 72, 76,
+  // Bar 4 (G7 -> C - Cadence & pickup fill)
+  74, 0, 77, 76,  74, 0, 71, 74,  72, 0,  0, 67,  69, 71, 74, 76
+];
+
+// 64-step bassline derap kuda ("da-DUM" gallop)
+const LOBBY_BASS = [
+  // Bar 1 (C)
+  48, 0, 0, 55,  60, 0, 55, 0,  48, 0, 0, 55,  52, 0, 55, 0,
+  // Bar 2 (G)
+  43, 0, 0, 50,  55, 0, 50, 0,  43, 0, 0, 50,  47, 0, 50, 0,
+  // Bar 3 (F -> C)
+  41, 0, 0, 48,  53, 0, 48, 0,  48, 0, 0, 55,  52, 0, 55, 0,
+  // Bar 4 (G7 -> C)
+  43, 0, 0, 50,  53, 0, 50, 0,  48, 0, 55, 0,  48, 0,  0, 0
+];
+
+// Off-beat chord stab ("chick" ala banjo/brass arcade)
+const LOBBY_STABS = {
+  2: [64, 67], 6: [64, 67], 10: [64, 67], 14: [64, 67],
+  18: [59, 62], 22: [59, 62], 26: [59, 62], 30: [59, 62],
+  34: [57, 60], 38: [57, 60], 42: [64, 67], 46: [64, 67],
+  50: [59, 65], 54: [59, 65], 58: [64, 67]
+};
+
+let cachedNoiseBuffer = null;
+function getNoiseBuffer(ctx) {
+  if (cachedNoiseBuffer && cachedNoiseBuffer.sampleRate === ctx.sampleRate) {
+    return cachedNoiseBuffer;
+  }
+  const length = Math.floor(ctx.sampleRate * 0.15);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  cachedNoiseBuffer = buffer;
+  return buffer;
+}
+
+function triggerTone(ctx, dest, freq, type, startTime, duration, volume, slideToFreq = null) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, startTime);
+  if (slideToFreq) {
+    osc.frequency.exponentialRampToValueAtTime(slideToFreq, startTime + duration);
+  }
+
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(volume, startTime + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  osc.connect(gain);
+  gain.connect(dest);
+  osc.start(startTime);
+  osc.stop(startTime + duration + 0.01);
+}
+
+function triggerNoise(ctx, dest, startTime, duration, volume, filterFreq, filterType = "highpass") {
+  const src = ctx.createBufferSource();
+  src.buffer = getNoiseBuffer(ctx);
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = filterType;
+  filter.frequency.setValueAtTime(filterFreq, startTime);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(volume, startTime);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(dest);
+  src.start(startTime);
+  src.stop(startTime + duration + 0.01);
+}
+
+function playLobbyStep(ctx, dest, rawStep) {
+  const step = rawStep % 64;
+  const barStep = step % 16;
+  const now = ctx.currentTime;
+
+  // 1. Lead melody (Square wave ceria dengan sedikit vibrato akhir nada panjang)
+  const leadNote = LOBBY_LEAD[step];
+  if (leadNote > 0) {
+    const isLong = LOBBY_LEAD[(step + 1) % 64] === 0;
+    const dur = isLong ? 0.19 : 0.095;
+    triggerTone(ctx, dest, midiToFreq(leadNote), "square", now, dur, 0.11);
+  }
+
+  // 2. Galloping Bass (Triangle wave bulat & punchy)
+  const bassNote = LOBBY_BASS[step];
+  if (bassNote > 0) {
+    triggerTone(ctx, dest, midiToFreq(bassNote), "triangle", now, 0.13, 0.16);
+  }
+
+  // 3. Off-beat Chord Stabs (Harmoni tipis biar ramai)
+  const stabChord = LOBBY_STABS[step];
+  if (stabChord) {
+    stabChord.forEach((n) => {
+      triggerTone(ctx, dest, midiToFreq(n), "square", now, 0.065, 0.042);
+    });
+  }
+
+  // 4. Perkusi Derap Kuda
+  if (barStep === 0 || barStep === 3 || barStep === 8 || barStep === 11) {
+    // Kick punchy mengikuti pola gallop
+    triggerTone(ctx, dest, 125, "triangle", now, 0.075, 0.14, 42);
+  }
+  if (barStep === 4 || barStep === 12) {
+    // Snare renyah di ketukan 2 & 4
+    triggerNoise(ctx, dest, now, 0.085, 0.065, 1400, "bandpass");
+  } else if (barStep % 2 === 0) {
+    // Hi-hat ringan
+    triggerNoise(ctx, dest, now, 0.03, 0.025, 6500, "highpass");
+  }
+}
+
+// =========================================================
+// ARCADE DERBY SPRINT - RACING BGM (64-Step + Final Stretch)
+// =========================================================
+const RACING_LEAD = [
+  // Bar 1 (G Major - Start ngebut)
+  79, 0, 79, 78,  79, 81, 83, 0,  81, 0, 79, 76,  74, 0, 71, 74,
+  // Bar 2 (Em - Momentum lari)
+  76, 0, 76, 74,  76, 78, 79, 0,  78, 0, 76, 74,  71, 0,  0,  0,
+  // Bar 3 (C -> D - Tanjakan tensi)
+  72, 0, 76, 79,  81, 0, 79, 76,  74, 0, 78, 81,  83, 0, 81, 78,
+  // Bar 4 (D7 -> G - Turnaround balik ke loop)
+  83, 81, 79, 78,  79, 0, 74, 0,  71, 0, 74, 0,  79, 0,  0,  0
+];
+
+const RACING_BASS = [
+  // Bar 1 (G octave bounce)
+  43, 55, 50, 55,  43, 55, 50, 55,  43, 55, 47, 55,  50, 55, 47, 50,
+  // Bar 2 (Em octave bounce)
+  40, 52, 47, 52,  40, 52, 47, 52,  40, 52, 43, 52,  47, 52, 43, 47,
+  // Bar 3 (C -> D)
+  48, 60, 55, 60,  48, 60, 55, 60,  50, 62, 57, 62,  50, 62, 57, 62,
+  // Bar 4 (D -> G)
+  50, 62, 54, 62,  55, 67, 50, 62,  43, 55, 50, 55,  43,  0, 50,  0
+];
+
+function playRacingStep(ctx, dest, rawStep) {
+  const step = rawStep % 64;
+  const barStep = step % 16;
+  const now = ctx.currentTime;
+
+  // Cek apakah kuda terdepan sudah masuk 25% lintasan terakhir (Final Stretch)
+  let leaderX = 0;
+  if (state && Array.isArray(state.horses)) {
+    for (const h of state.horses) {
+      if (h.status !== "ELIMINATED" && h.x > leaderX) leaderX = h.x;
+    }
+  }
+  const isFinalStretch = leaderX >= TRACK_LENGTH * 0.75;
+  const pitchShift = isFinalStretch ? 2 : 0; // Naik 1 nada penuh menjelang finish!
+
+  // 1. Lead melody
+  const leadNote = RACING_LEAD[step];
+  if (leadNote > 0) {
+    const isLong = RACING_LEAD[(step + 1) % 64] === 0;
+    const dur = isLong ? 0.21 : 0.105;
+    triggerTone(ctx, dest, midiToFreq(leadNote + pitchShift), "square", now, dur, 0.065);
+  }
+
+  // 2. Driving Bassline
+  const bassNote = RACING_BASS[step];
+  if (bassNote > 0) {
+    triggerTone(ctx, dest, midiToFreq(bassNote + pitchShift), "triangle", now, 0.11, 0.11);
+  }
+
+  // 3. Perkusi Arcade Cepat
+  if (barStep % 4 === 0) {
+    // Kick 4-on-the-floor biar kerasa ngebut
+    triggerTone(ctx, dest, 130, "triangle", now, 0.065, 0.1, 44);
+  }
+  if (barStep === 4 || barStep === 12) {
+    // Snare tegas di ketukan 2 & 4
+    triggerNoise(ctx, dest, now, 0.075, 0.05, 1600, "bandpass");
+  } else if (isFinalStretch || barStep % 2 === 0) {
+    // Hi-hat 8th note (berubah jadi 16th note super rapat saat Final Stretch)
+    triggerNoise(ctx, dest, now, 0.025, 0.02, 7000, "highpass");
+  }
+}
+
+// =========================================================
+// WINNER'S CIRCLE FANFARE + PODIUM LOOP - FINISHED BGM
+// =========================================================
+// 16-step Victory Fanfare (terompet derby + drumroll)
+const FINISHED_FANFARE_LEAD = [
+  67, 72, 76, 79,  0, 76, 84, 0,  0, 0, 0, 0,  0, 0, 79, 83
+];
+
+// 64-step Podium Chill Loop (santai & ceria saat baca klasemen)
+const PODIUM_LEAD = [
+  // Bar 1 (C Major)
+  84, 0, 79, 0,  76, 0, 79, 81,  79, 0, 76, 0,  72, 0, 74, 76,
+  // Bar 2 (Am -> F)
+  77, 0, 76, 74,  72, 0, 69, 0,  74, 0, 72, 71,  69, 0, 67, 0,
+  // Bar 3 (F -> G)
+  69, 0, 72, 76,  77, 0, 76, 74,  76, 0, 79, 81,  79, 0, 76, 0,
+  // Bar 4 (G7 -> C)
+  74, 0, 77, 76,  74, 0, 71, 74,  72, 0,  0, 0,  72, 74, 76, 79
+];
+
+const PODIUM_BASS = [
+  // Bar 1 (C)
+  48, 0, 55, 0,  52, 0, 55, 0,  48, 0, 55, 0,  52, 0, 55, 0,
+  // Bar 2 (Am -> F)
+  45, 0, 52, 0,  48, 0, 52, 0,  41, 0, 48, 0,  45, 0, 48, 0,
+  // Bar 3 (F -> G)
+  41, 0, 48, 0,  53, 0, 48, 0,  43, 0, 50, 0,  55, 0, 50, 0,
+  // Bar 4 (G7 -> C)
+  43, 0, 50, 0,  47, 0, 50, 0,  48, 0, 55, 0,  48, 0,  0, 0
+];
+
+function playFinishedStep(ctx, dest, rawStep) {
+  const now = ctx.currentTime;
+
+  // FASE 1: Victory Fanfare (Step 0 - 15)
+  if (rawStep < 16) {
+    const fNote = FINISHED_FANFARE_LEAD[rawStep];
+    if (fNote > 0) {
+      const isBigChord = rawStep === 6;
+      const isMedium = rawStep === 3;
+      const dur = isBigChord ? 0.85 : isMedium ? 0.24 : 0.12;
+      triggerTone(ctx, dest, midiToFreq(fNote), "square", now, dur, 0.075);
+
+      if (isBigChord) {
+        // Akord penuh C Mayor (C4 bass + E5 + G5 + C6) + Cymbal Crash
+        triggerTone(ctx, dest, midiToFreq(48), "triangle", now, 0.9, 0.14);
+        triggerTone(ctx, dest, midiToFreq(76), "square", now, 0.85, 0.05);
+        triggerTone(ctx, dest, midiToFreq(79), "square", now, 0.85, 0.05);
+        triggerTone(ctx, dest, 120, "triangle", now, 0.12, 0.13, 40);
+        triggerNoise(ctx, dest, now, 0.55, 0.065, 3200, "highpass");
+      }
+    }
+
+    // Snare drumroll pembuka (Step 0 - 2)
+    if (rawStep <= 2) {
+      triggerNoise(ctx, dest, now, 0.07, 0.055, 1600, "bandpass");
+    }
+    return;
+  }
+
+  // FASE 2: Podium Chill Loop (Step 16 dst, berulang tiap 64 step)
+  const step = (rawStep - 16) % 64;
+  const barStep = step % 16;
+
+  // Melodi lembut
+  const leadNote = PODIUM_LEAD[step];
+  if (leadNote > 0) {
+    const isLong = PODIUM_LEAD[(step + 1) % 64] === 0;
+    const dur = isLong ? 0.24 : 0.11;
+    triggerTone(ctx, dest, midiToFreq(leadNote), "triangle", now, dur, 0.065);
+  }
+
+  // Bass santai
+  const bassNote = PODIUM_BASS[step];
+  if (bassNote > 0) {
+    triggerTone(ctx, dest, midiToFreq(bassNote), "sine", now, 0.16, 0.11);
+  }
+
+  // Perkusi ringan
+  if (barStep === 0 || barStep === 8) {
+    triggerTone(ctx, dest, 110, "triangle", now, 0.07, 0.08, 42);
+  }
+  if (barStep === 4 || barStep === 12) {
+    triggerNoise(ctx, dest, now, 0.06, 0.03, 1800, "bandpass");
+  } else if (barStep % 2 === 0) {
+    triggerNoise(ctx, dest, now, 0.025, 0.015, 6500, "highpass");
+  }
+}
+
 function formatRaceClock(sec) {
   const safe = Math.max(0, sec || 0);
   const mins = Math.floor(safe / 60);
@@ -132,89 +425,22 @@ const NOTE = {
 
 const BGM_PATTERNS = {
   LOBBY: {
-    tempoMs: 260,
-    type: "triangle",
-    gain: 0.035,
-    bassType: "sine",
-    bassGain: 0.035,
-    loop: true,
-    notes: [
-      NOTE.C4, null, NOTE.E4, NOTE.G4,
-      NOTE.A4, null, NOTE.G4, NOTE.E4,
-      NOTE.F4, NOTE.A4, NOTE.C5, NOTE.A4,
-      NOTE.G4, NOTE.B4, NOTE.D5, NOTE.B4,
-      NOTE.E4, NOTE.G4, NOTE.C5, NOTE.G4,
-      NOTE.E5, NOTE.D5, NOTE.C5, NOTE.A4,
-      NOTE.A4, NOTE.C5, NOTE.F5, NOTE.E5,
-      NOTE.D5, NOTE.B4, NOTE.G4, null
-    ],
-    bass: [
-      NOTE.C4, null, null, null,
-      NOTE.A4, null, null, null,
-
-      NOTE.F4, null, null, null,
-      NOTE.G4, null, null, null,
-
-      NOTE.C4, null, null, null,
-      NOTE.A4, null, null, null,
-
-      NOTE.F4, null, NOTE.G4, null,
-      NOTE.C4, null, null, null
-    ]
+    tempoMs: 110,
+    playStep(ctx, masterGain, stepIndex) {
+      playLobbyStep(ctx, masterGain, stepIndex);
+    }
   },
   RACING: {
-    tempoMs: 135,
-    type: "triangle",
-    gain: 0.042,
-    bassType: "sine",
-    bassGain: 0.045,
-    loop: true,
-    notes: [
-      NOTE.E5, NOTE.G5, NOTE.A5, NOTE.G5,
-      NOTE.E5, NOTE.C5, NOTE.A4, NOTE.C5,
-      NOTE.F5, NOTE.A5, NOTE.G5, NOTE.F5,
-      NOTE.D5, NOTE.F5, NOTE.G5, NOTE.B4,
-      NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C5,
-      NOTE.A4, NOTE.E5, NOTE.D5, NOTE.C5,
-      NOTE.F5, null, NOTE.A5, NOTE.G5,
-      NOTE.E5, NOTE.D5, NOTE.B4, NOTE.D5
-    ],
-    bass: [
-      NOTE.C4, null, NOTE.G4, null,
-      NOTE.A4, null, NOTE.E4, null,
-      NOTE.F4, null, NOTE.C4, null,
-      NOTE.G4, null, NOTE.D4, null,
-      NOTE.C4, null, NOTE.E4, null,
-      NOTE.A4, null, NOTE.C4, null,
-      NOTE.F4, null, NOTE.A4, null,
-      NOTE.G4, null, NOTE.D4, null
-    ]
+    tempoMs: 122, // ~123 BPM (pas, nggak kecepetan)
+    playStep(ctx, masterGain, stepIndex) {
+      playRacingStep(ctx, masterGain, stepIndex);
+    }
   },
   FINISHED: {
-    tempoMs: 260,
-    type: "triangle",
-    gain: 0.05,
-    bassType: "sine",
-    bassGain: 0.06,
-    leadType: "square",
-    leadGain: 0.022,
-    loop: false,
-    events: [
-      // Pembuka megah (C major)
-      { freq: NOTE.E5, bass: NOTE.C4, lead: NOTE.G4, dur: 0.22 },
-      // Naik ke G/B
-      { freq: NOTE.D5, bass: 246.94, lead: NOTE.G4, dur: 0.22 },
-      // Naik ke Am
-      { freq: NOTE.E5, bass: NOTE.A4, lead: NOTE.C5, dur: 0.24 },
-      // Naik ke F
-      { freq: NOTE.F5, bass: NOTE.F4, lead: NOTE.A4, dur: 0.24 },
-      // Build-up ke G
-      { freq: NOTE.G5, bass: NOTE.G4, lead: NOTE.B4, dur: 0.26 },
-      { freq: NOTE.A5, bass: NOTE.G4, lead: NOTE.C5, dur: 0.22 },
-      { freq: NOTE.B4, bass: NOTE.G4, lead: NOTE.D5, dur: 0.22 },
-      // ENDING "EUGHH": akord C penuh ditahan panjang lalu stop
-      { freq: NOTE.C5, bass: NOTE.C4, lead: NOTE.G5, dur: 0.85 }
-    ]
+    tempoMs: 130,
+    playStep(ctx, masterGain, stepIndex) {
+      playFinishedStep(ctx, masterGain, stepIndex);
+    }
   }
 };
 
@@ -225,8 +451,19 @@ function startBgmForPhase(phase) {
   const pattern = BGM_PATTERNS[phase];
   if (!pattern || !bgmEnabled) return;
 
+  const stepInterval = pattern.tempoMs || pattern.stepMs || 135;
+
   const tick = () => {
     if (!bgmEnabled) return;
+
+    if (typeof pattern.playStep === "function") {
+      const ctxAudio = ensureAudioContext();
+      if (ctxAudio && ctxAudio.state === "running") {
+        pattern.playStep(ctxAudio, ctxAudio.destination, bgmStep);
+        bgmStep++;
+      }
+      return;
+    }
 
     if (Array.isArray(pattern.events)) {
       if (bgmStep >= pattern.events.length) {
@@ -246,7 +483,7 @@ function startBgmForPhase(phase) {
     }
 
     const idx = bgmStep % pattern.notes.length;
-    const dur = (pattern.tempoMs / 1000) * 0.85;
+    const dur = (stepInterval / 1000) * 0.85;
     playTone(pattern.notes[idx], dur, pattern.type, pattern.gain);
 
     if (pattern.bass) {
@@ -262,7 +499,7 @@ function startBgmForPhase(phase) {
   };
 
   tick();
-  bgmTimerId = setInterval(tick, pattern.tempoMs);
+  bgmTimerId = setInterval(tick, stepInterval);
 }
 
 function ensureAudioContext() {
